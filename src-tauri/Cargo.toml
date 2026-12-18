@@ -1,0 +1,22 @@
+[package]
+name = "nviewer"
+version = "1.0.0"
+edition = "2021"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+walkdir = "2"
+rfd = "0.15"
+image = "0.25"
+base64 = "0.22"
+rayon = "1"
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1

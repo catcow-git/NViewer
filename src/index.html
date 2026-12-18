@@ -1,0 +1,940 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>NViewer</title>
+<style>
+  :root {
+    font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+    background: #0f1115; color: #e5e7eb; font-size: 14px;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body { display: flex; flex-direction: column; height: 100vh; overflow: hidden; }
+  header {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: #161a21; border-bottom: 1px solid #2a2f3a; flex-wrap: wrap;
+  }
+  header h1 { font-size: 16px; font-weight: 600; color: #93c5fd; margin-right: 8px; }
+  button, select, input {
+    font: inherit; color: inherit; background: #232936; border: 1px solid #3a4152;
+    border-radius: 6px; padding: 6px 12px; cursor: pointer;
+  }
+  button:hover { background: #2d3547; }
+  button.primary { background: #2563eb; border-color: #2563eb; }
+  button.primary:hover { background: #1d4ed8; }
+  button.on { background: #2563eb; border-color: #2563eb; }
+  input { cursor: text; min-width: 160px; flex: 1; max-width: 260px; }
+  select { cursor: default; }
+  #main { display: flex; flex: 1; min-height: 0; }
+  #sidebar {
+    width: 240px; background: #131722; border-right: 1px solid #2a2f3a;
+    overflow-y: auto; padding: 10px 0; flex-shrink: 0;
+  }
+  #sidebar h2 { font-size: 11px; text-transform: uppercase; letter-spacing: .08em;
+    color: #8b93a5; padding: 6px 14px 8px; cursor: pointer; user-select: none; }
+  #sidebar h2:hover { color: #c3cad9; }
+  #sidebar h2 .chev { float: right; transition: transform .15s; }
+  #sidebar h2.collapsed .chev { transform: rotate(-90deg); }
+  .folder-item {
+    display: flex; align-items: center; gap: 6px;
+    padding: 6px 14px; cursor: default; color: #c3cad9; white-space: nowrap; overflow: hidden;
+  }
+  .folder-item:hover { background: #1c2231; }
+  .folder-item.active { background: #223052; color: #fff; }
+  .folder-item .label { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+  .folder-item .count { color: #7c8496; font-size: 12px; }
+  .folder-item .tw { flex-shrink: 0; width: 14px; font-size: 10px; color: #7c8496;
+    display: inline-block; transition: transform .15s; cursor: pointer; }
+  .folder-item .tw:not(.open) { transform: rotate(-90deg); }
+  .folder-item .tw:hover { color: #fff; }
+  .folder-item .rm {
+    background: none; border: none; color: #7c8496; padding: 0 4px; font-size: 12px;
+    border-radius: 4px; cursor: pointer;
+  }
+  .folder-item .rm:hover { color: #f87171; background: none; }
+  .sidebar-hint { padding: 2px 14px; color: #7c8496; font-size: 12px; }
+  #grid { flex: 1; overflow-y: auto; }
+  .crumb { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 12px 14px 0; }
+  .crumb button { padding: 4px 10px; font-size: 13px; }
+  .group-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+    gap: 10px;
+  }
+  .group-grid.pad { padding: 14px; }
+  .card {
+    background: #1a1f2b; border: 1px solid #2a2f3a; border-radius: 8px;
+    overflow: hidden; cursor: default; position: relative;
+  }
+  .card:hover { border-color: #4b6cb3; }
+  .card img { width: 100%; height: 130px; object-fit: cover; display: block; background: #05070a; }
+  .card .meta { padding: 6px 8px; font-size: 11px; color: #a8b0c0; overflow: hidden; }
+  .card .meta b { display: block; color: #dfe3ec; font-weight: 500;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .folder-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+    gap: 14px; padding: 14px;
+  }
+  .folder-tile {
+    background: #1a1f2b; border: 1px solid #2a2f3a; border-radius: 10px;
+    overflow: hidden; cursor: default;
+  }
+  .folder-tile:hover { border-color: #4b6cb3; }
+  .folder-tile img { width: 100%; height: 140px; object-fit: cover; display: block; background: #05070a; }
+  .folder-tile .meta { padding: 8px 10px; }
+  .folder-tile .meta b { display: block; color: #dfe3ec; font-weight: 600;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .folder-tile .meta span { color: #7c8496; font-size: 12px; }
+  .year-h { padding: 18px 16px 6px; font-size: 18px; font-weight: 600; color: #e5e7eb; }
+  .month-h { padding: 12px 16px 6px; font-size: 14px; font-weight: 600; color: #a8b0c0; }
+  .day-h { padding: 10px 16px 6px; font-size: 13px; font-weight: 600; color: #c3cad9; text-transform: capitalize; }
+  .tl-wrap { display: flex; align-items: flex-start; }
+  .tl-main { flex: 1; min-width: 0; }
+  .tl-rail {
+    position: sticky; top: 0; width: 120px; flex-shrink: 0;
+    padding: 14px 10px; max-height: calc(100vh - 60px); overflow-y: auto;
+  }
+  .tl-rail-month {
+    font-size: 12px; color: #7c8496; padding: 4px 8px; border-radius: 6px;
+    cursor: pointer; white-space: nowrap;
+  }
+  .tl-rail-month:hover { background: #1c2231; color: #fff; }
+  #empty { text-align: center; color: #7c8496; padding: 60px 20px; }
+  #empty h3 { color: #c3cad9; margin-bottom: 10px; }
+  #viewer {
+    position: fixed; inset: 0; background: rgba(5,7,10,.96); display: none;
+    flex-direction: column; z-index: 10;
+  }
+  #viewer.open { display: flex; }
+  #viewer .bar {
+    display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+    background: #12151d; border-bottom: 1px solid #2a2f3a;
+  }
+  #viewer .bar .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  #viewer .stage {
+    flex: 1; display: flex; min-height: 0; overflow: hidden; padding: 20px;
+  }
+  #viewer img {
+    max-width: 100%; max-height: 100%; object-fit: contain;
+    margin: auto; user-select: none; touch-action: none;
+    -webkit-user-drag: none;
+  }
+  #viewer img.z { cursor: grab; }
+  #viewer .stage.pan { cursor: grab; }
+  #viewer .stage.dragging { cursor: grabbing; }
+  #viewer:fullscreen { background: #000; }
+  #viewer:fullscreen .bar, #viewer.fs .bar { display: none; }
+  .fs-exit {
+    position: absolute; top: 12px; right: 14px; z-index: 12; display: none;
+    width: 44px; height: 44px; padding: 0; border-radius: 50%;
+    background: rgba(20, 20, 20, .55); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, .14); color: #fff; font-size: 16px;
+  }
+  #viewer:fullscreen .fs-exit, #viewer.fs .fs-exit {
+    display: flex; align-items: center; justify-content: center;
+  }
+  .navbtn {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 11;
+    width: 48px; height: 48px; padding: 0; border-radius: 50%;
+    background: rgba(20, 20, 20, .55); backdrop-filter: blur(6px);
+    border: 1px solid rgba(255, 255, 255, .14); color: #fff;
+    font-size: 20px; font-weight: 300; line-height: 1;
+    display: flex; align-items: center; justify-content: center;
+    transition: background .15s, border-color .15s;
+  }
+  .navbtn:hover { background: rgba(60, 60, 60, .75); border-color: rgba(255,255,255,.3); }
+  .navbtn:active { background: rgba(95, 95, 95, .85); }
+  #prevBtn { left: 14px; } #nextBtn { right: 14px; }
+  .zoom-badge {
+    position: absolute; bottom: 18px; left: 50%; transform: translateX(-50%); z-index: 12;
+    padding: 6px 14px; border-radius: 16px; background: rgba(20, 20, 20, .7);
+    backdrop-filter: blur(6px); border: 1px solid rgba(255, 255, 255, .14);
+    color: #fff; font-size: 12px; display: none;
+  }
+  .zoom-badge.show { display: block; }
+  #status { padding: 6px 14px; font-size: 12px; color: #ffffff;
+    background: #000000; border-top: 1px solid #2a2f3a; white-space: nowrap;
+    overflow: hidden; text-overflow: ellipsis; }
+  .hidden { display: none !important; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1 id="appTitle">📷 NViewer</h1>
+  <button class="primary" id="addBtn">Ajouter un dossier</button>
+  <button id="refreshBtn" title="Actualiser le dossier">Actualiser</button>
+  <button id="galleryBtn" title="Vue par dossiers (tuiles)">Galerie</button>
+  <button id="timelineBtn" title="Toutes les photos, par date">Timeline</button>
+  <button id="detailsBtn" title="Afficher / masquer les détails sous les miniatures">Détails</button>
+  <span style="flex:1"></span>
+  <input type="search" id="searchInput" placeholder="Rechercher par nom…" />
+  <select id="langSel" title="Language / Langue">
+    <option value="fr">Français</option>
+    <option value="en">English</option>
+  </select>
+</header>
+
+<div id="main">
+  <nav id="sidebar">
+    <h2 id="rootsTitle"><span class="lbl">Dossiers suivis</span> <span class="chev">▾</span></h2>
+    <div id="rootsList"></div>
+    <h2 id="foldersTitle"><span class="lbl">Photos par dossier</span> <span class="chev">▾</span></h2>
+    <div id="folderList"></div>
+  </nav>
+  <div id="grid"></div>
+</div>
+
+<div id="status">Démarrage…</div>
+
+<div id="viewer">
+  <div class="bar">
+    <span class="name" id="viewerName"></span>
+    <span id="viewerIndex" style="color:#7c8496;font-size:12px"></span>
+    <button id="openBtn" title="Ouvrir l'emplacement du fichier">📂 Emplacement</button>
+    <button id="fsBtn" title="Plein écran (F)">⛶</button>
+    <button id="closeBtn">Fermer ✕</button>
+  </div>
+  <div class="stage"><img id="viewerImg" alt="" /></div>
+  <button class="navbtn" id="prevBtn">‹</button>
+  <button class="navbtn" id="nextBtn">›</button>
+  <button class="fs-exit" id="fsExitBtn" title="Quitter le plein écran (Échap)">✕</button>
+  <div class="zoom-badge" id="zoomBadge">100 %</div>
+</div>
+
+<!-- Langues : un fichier par langue dans lang/. Pour en ajouter une :
+     1) créer lang/xx.js sur le modèle de lang/fr.js ;
+     2) ajouter "xx": "Nom de la langue" dans LANG_NAMES ci-dessous. -->
+<script src="lang/fr.js"></script>
+<script src="lang/en.js"></script>
+
+<script>
+"use strict";
+// Pont vers le moteur Rust (Tauri)
+const { invoke } = window.__TAURI__.core;
+
+// Pas de menu contextuel
+document.addEventListener("contextmenu", e => e.preventDefault());
+
+// ---------- Langue ----------
+const LANG_NAMES = { fr: "Français", en: "English" };
+// Choix mémorisé, sinon langue de Windows détectée, sinon anglais.
+let lang = localStorage.getItem("lang")
+  || ((navigator.language || "").toLowerCase().startsWith("fr") ? "fr" : "en");
+if (!I18N[lang]) lang = Object.keys(I18N)[0];
+const loc = () => lang === "fr" ? "fr-FR" : "en-GB";
+const PHOTO_S = "photo(s)";
+
+const t = k => (I18N[lang] && I18N[lang][k]) || I18N.en[k] || k;
+
+function applyLang() {
+  document.getElementById("addBtn").textContent = t("addFolder");
+  const rb = document.getElementById("refreshBtn");
+  rb.textContent = t("refresh"); rb.title = t("refreshTitle");
+  const gb = document.getElementById("galleryBtn");
+  gb.textContent = t("gallery"); gb.title = t("galleryTitle");
+  const tb = document.getElementById("timelineBtn");
+  tb.textContent = t("timeline"); tb.title = t("timelineTitle");
+  const db = document.getElementById("detailsBtn");
+  db.textContent = t("details"); db.title = t("detailsTitle");
+  document.getElementById("searchInput").placeholder = t("searchPh");
+  document.querySelector("#rootsTitle .lbl").textContent = t("followed");
+  document.querySelector("#foldersTitle .lbl").textContent = t("byFolder");
+  const ob = document.getElementById("openBtn");
+  ob.textContent = t("openLoc"); ob.title = t("openLocTitle");
+  document.getElementById("closeBtn").textContent = t("close");
+  document.getElementById("fsBtn").title = t("fsTitle");
+  document.getElementById("fsExitBtn").title = t("fsExitTitle");
+  document.getElementById("appTitle").textContent = "📷 " + t("appTitle");
+  // Menu des langues rempli automatiquement d'après les fichiers chargés.
+  const sel = document.getElementById("langSel");
+  sel.innerHTML = "";
+  Object.keys(I18N).sort().forEach(code => {
+    const o = document.createElement("option");
+    o.value = code;
+    o.textContent = (LANG_NAMES && LANG_NAMES[code]) || code;
+    sel.appendChild(o);
+  });
+  sel.value = lang;
+  document.title = t("appTitle");
+}
+document.getElementById("langSel").onchange = e => {
+  lang = e.target.value;
+  localStorage.setItem("lang", lang);
+  applyLang();
+  renderFolders();
+  renderGrid();
+};
+
+// ---------- État ----------
+let photos = [];              // entrées du catalogue (pointeurs)
+let roots = [];               // dossiers suivis (chemins absolus)
+const thumbCache = new Map(); // id -> dataURL
+let filtered = [];
+let currentFolder = null;
+let viewMode = "folders";     // "folders" | "timeline"
+let viewerPos = 0;
+let currentObjectUrl = null;
+
+function setStatus(t2) { document.getElementById("status").textContent = t2; }
+function shortRoot(r) {
+  const parts = r.split(/[\\/]/).filter(Boolean);
+  return parts[parts.length - 1] || r;
+}
+
+// ---------- Catalogue (pointeurs uniquement) ----------
+async function getCatalog() {
+  try { return JSON.parse(await invoke("get_catalog")); }
+  catch { return { roots: [] }; }
+}
+async function saveCatalog() {
+  await invoke("save_catalog", { json: JSON.stringify({ roots }) });
+}
+
+async function addFolder() {
+  const root = await invoke("pick_folder");
+  if (!root) return;
+  if (roots.includes(root)) { setStatus(t("alreadyFollowed")); return; }
+  roots.push(root);
+  await saveCatalog();
+  await reloadAll(t("added")(shortRoot(root)));
+}
+
+async function removeRoot(root) {
+  roots = roots.filter(r => r !== root);
+  await saveCatalog();
+  await reloadAll(t("removed")(shortRoot(root)));
+}
+
+// Re-scan de tous les dossiers suivis : le catalogue n'affiche que ce qu'il y a dans les dossiers scannés.
+async function reloadAll(finalMsg) {
+  photos = [];
+  for (const r of roots) {
+    setStatus(t("analyzing")(shortRoot(r)));
+    try {
+      const entries = await invoke("scan_root", { root: r });
+      photos = photos.concat(entries);
+    } catch (e) { console.error(e); }
+  }
+  renderFolders();
+  renderGrid();
+  await loadThumbs();
+  if (finalMsg) setStatus(finalMsg);
+}
+
+// Actualiser : uniquement le(s) dossier(s) racine concerné(s) ou tous.
+async function refresh() {
+  if (viewMode === "folders" && currentFolder) {
+    const concerned = [...new Set(photos.filter(p => p.folder === currentFolder).map(p => p.root))];
+    if (concerned.length) {
+      for (const r of concerned) {
+        setStatus(t("refreshing")(shortRoot(r)));
+        try {
+          const entries = await invoke("scan_root", { root: r });
+          photos = photos.filter(p => p.root !== r).concat(entries);
+        } catch (e) { console.error(e); }
+      }
+      renderFolders();
+      renderGrid();
+      await loadThumbs();
+      setStatus(t("refreshed")(currentFolder));
+      return;
+    }
+  }
+  await reloadAll();
+}
+
+// Miniatures : demandées au moteur Rust par lots.
+async function loadThumbs() {
+  const missing = photos.filter(p => !thumbCache.has(p.id)).map(p => ({ id: p.id, path: p.path }));
+  if (!missing.length) return;
+  const BATCH = 100;
+  for (let i = 0; i < missing.length; i += BATCH) {
+    const batch = missing.slice(i, i + BATCH);
+    setStatus(t("thumbs")(Math.min(i + BATCH, missing.length), missing.length));
+    try {
+      const map = await invoke("ensure_thumbs", { entries: batch });
+      for (const [id, b64] of Object.entries(map)) {
+        const url = "data:image/jpeg;base64," + b64;
+        thumbCache.set(id, url);
+        document.querySelectorAll(`img[data-id="${id}"]`).forEach(im => im.src = url);
+      }
+    } catch (e) { console.error(e); }
+  }
+  setStatus(t("catalogStatus")(roots.length, photos.length));
+}
+
+// ---------- Arborescence des dossiers ----------
+function buildTree() {
+  const root = { name: "", full: "", children: new Map(), direct: 0, count: 0 };
+  photos.forEach(p => {
+    let node = root;
+    let full = "";
+    p.folder.split(/[\\/]/).forEach((seg, i) => {
+      full = i === 0 ? seg : full + "/" + seg;
+      if (!node.children.has(seg)) {
+        node.children.set(seg, { name: seg, full, children: new Map(), direct: 0, count: 0 });
+      }
+      node = node.children.get(seg);
+      node.count++;
+    });
+    node.direct++;
+  });
+  return root;
+}
+function findNode(root, full) {
+  let node = root;
+  for (const seg of full.split("/")) {
+    const next = node.children.get(seg);
+    if (!next) return null;
+    node = next;
+  }
+  return node;
+}
+function firstPhotoOf(node) {
+  return photos.find(p => p.folder === node.full || p.folder.startsWith(node.full + "/"));
+}
+const sortNodes = (a, b) => a.name.localeCompare(b.name, loc(), { numeric: true });
+
+// ---------- Filtres ----------
+function applyFilters() {
+  const q = document.getElementById("searchInput").value.trim().toLowerCase();
+  filtered = photos.filter(p =>
+    (!currentFolder || p.folder === currentFolder) &&
+    (!q || p.name.toLowerCase().includes(q)));
+  // Tri chronologique unique : du plus récent au plus ancien
+  filtered.sort((a, b) => b.date - a.date);
+}
+["searchInput"].forEach(id =>
+  document.getElementById(id).addEventListener("input", renderGrid));
+
+// ---------- Rendu : barre latérale ----------
+function renderFolders() {
+  const rootsList = document.getElementById("rootsList");
+  rootsList.innerHTML = "";
+  if (!roots.length) {
+    rootsList.innerHTML = `<div class="sidebar-hint">${t("noFollowed")}</div>`;
+  }
+  roots.forEach(r => {
+    const d = document.createElement("div");
+    d.className = "folder-item";
+    d.innerHTML = `<span class="label" title="${r}">${shortRoot(r)}</span>
+      <button class="rm" title="${t("rmTitle")}">✕</button>`;
+    d.querySelector(".rm").onclick = e => { e.stopPropagation(); removeRoot(r); };
+    rootsList.appendChild(d);
+  });
+
+  const tree = buildTree();
+  const list = document.getElementById("folderList");
+  list.innerHTML = "";
+  const all = document.createElement("div");
+  all.className = "folder-item" + (viewMode === "folders" && !currentFolder ? " active" : "");
+  all.title = t("clickOpen");
+  all.innerHTML = `<span class="label">${t("all")}</span><span class="count">${photos.length}</span>`;
+  all.onclick = () => { viewMode = "folders"; currentFolder = null; syncViewBtns(); renderFolders(); renderGrid(); };
+  list.appendChild(all);
+  renderTree(tree, list, 0);
+}
+
+function renderTree(node, container, depth) {
+  [...node.children.values()].sort(sortNodes).forEach(ch => {
+    const open = localStorage.getItem("tree-open-" + ch.full) !== "0";
+    const row = document.createElement("div");
+    row.className = "folder-item" + (viewMode === "folders" && currentFolder === ch.full ? " active" : "");
+    row.style.paddingLeft = (14 + depth * 12) + "px";
+    row.title = t("clickOpen");
+    row.innerHTML = `${ch.children.size ? `<span class="tw ${open ? "open" : ""}">▾</span>` : "<span class='tw'> </span>"}
+      <span class="label">${ch.name}</span><span class="count">${ch.count}</span>`;
+    row.onclick = () => {
+      viewMode = "folders"; currentFolder = ch.full;
+      syncViewBtns(); renderFolders(); renderGrid();
+    };
+    const tw = row.querySelector(".tw");
+    if (ch.children.size) {
+      tw.title = t("twTitle");
+      tw.onclick = e => {
+        e.stopPropagation();
+        localStorage.setItem("tree-open-" + ch.full, open ? "0" : "1");
+        renderFolders();
+      };
+    }
+    container.appendChild(row);
+    if (ch.children.size && open) {
+      const sub = document.createElement("div");
+      container.appendChild(sub);
+      renderTree(ch, sub, depth + 1);
+    }
+  });
+}
+
+// ---------- Rendu : helpers ----------
+function imgTag(id) {
+  const src = thumbCache.get(id);
+  return `<img loading="lazy" ${src ? `src="${src}"` : ""} data-id="${id}" alt="">`;
+}
+
+function makeCard(p, index) {
+  const card = document.createElement("div");
+  card.className = "card";
+  card.title = t("dblOpen");
+  const d = new Date(p.date);
+  const dateStr = isNaN(d) ? "" : d.toLocaleDateString(loc()) + " " + d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" });
+  const meta = showDetails
+    ? `<div class="meta"><b title="${p.name}">${p.name}</b>
+       <span title="${p.folder}">${p.folder}</span><br>${dateStr}</div>`
+    : "";
+  card.innerHTML = `${imgTag(p.id)}${meta}`;
+  card.ondblclick = () => openViewer(index);
+  return card;
+}
+
+function makeTile(node) {
+  const tile = document.createElement("div");
+  tile.className = "folder-tile";
+  tile.title = t("dblOpen");
+  const first = firstPhotoOf(node);
+  tile.innerHTML = `${first ? imgTag(first.id) : ""}
+    <div class="meta"><b title="${node.full}">${node.name}</b><span>${node.count} ${PHOTO_S}</span></div>`;
+  tile.ondblclick = () => {
+    viewMode = "folders"; currentFolder = node.full;
+    syncViewBtns(); renderFolders(); renderGrid();
+  };
+  return tile;
+}
+
+// ---------- Rendu : vues ----------
+function renderGrid() {
+  applyFilters();
+  const grid = document.getElementById("grid");
+  const q = document.getElementById("searchInput").value.trim();
+  grid.innerHTML = "";
+  if (q) return renderSearch(grid, q);
+  if (viewMode === "timeline") return renderTimeline(grid);
+  if (currentFolder) return renderFolderView(grid, currentFolder);
+  return renderTilesView(grid);
+}
+
+function renderTilesView(grid) {
+  if (!photos.length) {
+    setStatus(roots.length ? t("noPhotosFollowed") : t("noFollowed"));
+    grid.innerHTML = `<div id="empty"><h3>${t("emptyTitle")}</h3>${t("emptyText")}</div>`;
+    return;
+  }
+  const tree = buildTree();
+  const top = [...tree.children.values()].sort(sortNodes);
+  setStatus(t("topFolders")(top.length, photos.length));
+  const wrap = document.createElement("div");
+  wrap.className = "folder-grid";
+  top.forEach(node => wrap.appendChild(makeTile(node)));
+  grid.appendChild(wrap);
+}
+
+function renderFolderView(grid, folder) {
+  // Fil d'Ariane : chaque niveau cliquable
+  const crumb = document.createElement("div");
+  crumb.className = "crumb";
+  const back = document.createElement("button");
+  back.textContent = t("backAll");
+  back.onclick = () => { currentFolder = null; renderFolders(); renderGrid(); };
+  crumb.appendChild(back);
+  let acc = "";
+  folder.split("/").forEach((seg, i) => {
+    acc = i === 0 ? seg : acc + "/" + seg;
+    const target = acc; // capture la valeur de CE niveau du fil d'Ariane
+    crumb.insertAdjacentHTML("beforeend", `<span style="color:#7c8496">›</span>`);
+    const b = document.createElement("button");
+    b.textContent = seg;
+    b.onclick = () => { currentFolder = target; renderFolders(); renderGrid(); };
+    crumb.appendChild(b);
+  });
+  grid.appendChild(crumb);
+
+  const tree = buildTree();
+  const node = findNode(tree, folder);
+  const subCount = node ? node.count - node.direct : filtered.length;
+
+  // Tuiles des sous-dossiers
+  if (node && node.children.size) {
+    const sub = document.createElement("div");
+    sub.className = "folder-grid";
+    [...node.children.values()].sort(sortNodes).forEach(ch => sub.appendChild(makeTile(ch)));
+    grid.appendChild(sub);
+  }
+
+  if (!filtered.length) {
+    setStatus(node && node.children.size
+      ? t("folderSubOnly")(folder)
+      : t("folderEmpty")(folder));
+    if (!node || !node.children.size) {
+      grid.insertAdjacentHTML("beforeend",
+        `<div id="empty"><h3>${t("noPhotosTitle")}</h3>${t("noPhotosText")}</div>`);
+    }
+    return;
+  }
+
+  setStatus(t("folderStatus")(folder, filtered.length) +
+    (subCount > 0 ? t("subCount")(subCount) : "."));
+
+  // Photos du dossier, regroupées par année
+  const idxMap = new Map(filtered.map((p, i) => [p.id, i]));
+  const byYear = new Map();
+  filtered.forEach(p => {
+    const y = new Date(p.date).getFullYear();
+    const key = y ? String(y) : "—";
+    if (!byYear.has(key)) byYear.set(key, []);
+    byYear.get(key).push(p);
+  });
+  byYear.forEach((items, year) => {
+    const h = document.createElement("div");
+    h.className = "year-h";
+    h.textContent = year;
+    const g = document.createElement("div");
+    g.className = "group-grid pad";
+    items.forEach(p => g.appendChild(makeCard(p, idxMap.get(p.id))));
+    grid.appendChild(h);
+    grid.appendChild(g);
+  });
+}
+
+function renderTimeline(grid) {
+  if (!filtered.length) {
+    setStatus(t("tlEmpty"));
+    grid.innerHTML = `<div id="empty"><h3>${t("noPhotosTitle")}</h3>${t("tlEmptyText")}</div>`;
+    return;
+  }
+  let min = Infinity, max = -Infinity;
+  filtered.forEach(p => { if (p.date) { if (p.date < min) min = p.date; if (p.date > max) max = p.date; } });
+  const fmt = ts => new Date(ts).toLocaleDateString(loc());
+  setStatus(`Timeline — ${filtered.length} ${PHOTO_S}` +
+    (min !== Infinity ? t("tlRange")(fmt(min), fmt(max)) : "."));
+
+  // Regroupement : année -> mois -> jour
+  const byYear = new Map();
+  filtered.forEach(p => {
+    const d = new Date(p.date);
+    const y = d.getFullYear() || "—";
+    const m = d.getMonth();
+    const day = d.getDate();
+    if (!byYear.has(y)) byYear.set(y, new Map());
+    const months = byYear.get(y);
+    if (!months.has(m)) months.set(m, new Map());
+    const days = months.get(m);
+    if (!days.has(day)) days.set(day, []);
+    days.get(day).push(p);
+  });
+  const idxMap = new Map(filtered.map((p, i) => [p.id, i]));
+
+  const wrap = document.createElement("div");
+  wrap.className = "tl-wrap";
+  const main = document.createElement("div");
+  main.className = "tl-main";
+  const rail = document.createElement("div");
+  rail.className = "tl-rail";
+
+  byYear.forEach((months, year) => {
+    const yh = document.createElement("div");
+    yh.className = "year-h";
+    yh.textContent = year;
+    main.appendChild(yh);
+    months.forEach((days, m) => {
+      const monthName = new Date(2000, m, 1).toLocaleDateString(loc(), { month: "long" });
+      const total = [...days.values()].reduce((s, a) => s + a.length, 0);
+      const mh = document.createElement("div");
+      mh.className = "month-h";
+      mh.id = `tl-${year}-${m}`;
+      mh.textContent = `${monthName} ${year} — ${total} ${PHOTO_S}`;
+      main.appendChild(mh);
+      // Sommaire à droite : un clic fait défiler jusqu'au mois
+      const rl = document.createElement("div");
+      rl.className = "tl-rail-month";
+      rl.textContent = `${new Date(2000, m, 1).toLocaleDateString(loc(), { month: "short" })} ${year}`;
+      rl.onclick = () => {
+        const target = document.getElementById(`tl-${year}-${m}`);
+        if (target) target.scrollIntoView({ behavior: "smooth", block: "start" });
+      };
+      rail.appendChild(rl);
+      days.forEach((items, day) => {
+        const dh = document.createElement("div");
+        dh.className = "day-h";
+        dh.textContent = new Date(items[0].date)
+          .toLocaleDateString(loc(), { weekday: "long", day: "numeric", month: "long" });
+        main.appendChild(dh);
+        const g = document.createElement("div");
+        g.className = "group-grid pad";
+        items.forEach(p => g.appendChild(makeCard(p, idxMap.get(p.id))));
+        main.appendChild(g);
+      });
+    });
+  });
+
+  wrap.appendChild(main);
+  wrap.appendChild(rail);
+  grid.appendChild(wrap);
+}
+
+function renderSearch(grid, q) {
+  if (!filtered.length) {
+    setStatus(t("searchNone")(q));
+    grid.innerHTML = `<div id="empty"><h3>${t("searchNoneTitle")}</h3>${t("searchNoneText")}</div>`;
+    return;
+  }
+  setStatus(t("searchResults")(filtered.length, q));
+  const idxMap = new Map(filtered.map((p, i) => [p.id, i]));
+  const byYear = new Map();
+  filtered.forEach(p => {
+    const y = new Date(p.date).getFullYear();
+    const key = y ? String(y) : "—";
+    if (!byYear.has(key)) byYear.set(key, []);
+    byYear.get(key).push(p);
+  });
+  byYear.forEach((items, year) => {
+    const h = document.createElement("div");
+    h.className = "year-h";
+    h.textContent = year;
+    const g = document.createElement("div");
+    g.className = "group-grid pad";
+    items.forEach(p => g.appendChild(makeCard(p, idxMap.get(p.id))));
+    grid.appendChild(h);
+    grid.appendChild(g);
+  });
+}
+
+// ---------- Sélecteur de vue : Galerie / Timeline ----------
+function syncViewBtns() {
+  document.getElementById("galleryBtn").classList.toggle("on", viewMode === "folders");
+  document.getElementById("timelineBtn").classList.toggle("on", viewMode === "timeline");
+}
+document.getElementById("galleryBtn").onclick = () => {
+  viewMode = "folders"; currentFolder = null;
+  syncViewBtns(); renderFolders(); renderGrid();
+};
+document.getElementById("timelineBtn").onclick = () => {
+  viewMode = "timeline"; currentFolder = null;
+  syncViewBtns(); renderFolders(); renderGrid();
+};
+
+// ---------- Détails des miniatures ----------
+let showDetails = localStorage.getItem("showDetails") !== "0";
+function syncDetailsBtn() {
+  document.getElementById("detailsBtn").classList.toggle("on", showDetails);
+}
+document.getElementById("detailsBtn").onclick = () => {
+  showDetails = !showDetails;
+  localStorage.setItem("showDetails", showDetails ? "1" : "0");
+  syncDetailsBtn();
+  renderGrid();
+};
+
+// ---------- Visionneuse ----------
+const viewer = document.getElementById("viewer");
+const stage = document.querySelector("#viewer .stage");
+const viewerImg = document.getElementById("viewerImg");
+viewerImg.draggable = false; // neutralise le glisser-déplacer natif de l'image
+stage.addEventListener("dragstart", e => e.preventDefault());
+let z = 1, tx = 0, ty = 0; // niveau de zoom et décalage de l'image
+let panState = null;
+
+function openViewer(pos) {
+  viewerPos = pos; showPhoto(); viewer.classList.add("open");
+}
+
+async function showPhoto() {
+  const pos = viewerPos;
+  const p = filtered[pos];
+  if (!p) return closeViewer();
+  // Vider immédiatement de la mémoire l'ancienne photo : sinon la dernière image ouverte réapparait brièvement 
+  if (currentObjectUrl) { URL.revokeObjectURL(currentObjectUrl); currentObjectUrl = null; }
+  viewerImg.removeAttribute("src");
+  document.getElementById("viewerName").textContent = p.name + " — " + p.folder;
+  document.getElementById("viewerIndex").textContent = `${pos + 1} / ${filtered.length}`;
+  let buf;
+  try {
+    buf = await invoke("load_image", { path: p.path });
+  } catch (e) {
+    console.error(e);
+    return;
+  }
+  // La navigation a pu changer pendant le chargement
+  if (!viewer.classList.contains("open") || viewerPos !== pos) return;
+  const ext = (p.name.split(".").pop() || "").toLowerCase();
+  const mime = ext === "jpg" ? "jpeg" : (ext || "jpeg");
+  currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "image/" + mime }));
+  viewerImg.src = currentObjectUrl;
+  viewerImg.classList.remove("z");
+  viewerImg.style.transform = "";
+  z = 1; tx = 0; ty = 0;
+  applyTransform();
+}
+
+function closeViewer() {
+  viewer.classList.remove("open");
+  if (currentObjectUrl) { URL.revokeObjectURL(currentObjectUrl); currentObjectUrl = null; }
+}
+function step(d) { viewerPos = (viewerPos + d + filtered.length) % filtered.length; showPhoto(); }
+
+document.getElementById("closeBtn").onclick = closeViewer;
+document.getElementById("prevBtn").onclick = () => step(-1);
+document.getElementById("nextBtn").onclick = () => step(1);
+document.getElementById("addBtn").onclick = addFolder;
+document.getElementById("refreshBtn").onclick = refresh;
+document.getElementById("openBtn").onclick = () => {
+  const p = filtered[viewerPos];
+  if (p) invoke("show_in_folder", { path: p.path });
+};
+
+// ---------- Plein écran ----------
+// ⛶ ou touche F : Plein écran. Échap ou F : Quitter le plein écran.
+function toggleFullscreen() {
+  if (document.fullscreenElement || viewer.classList.contains("fs")) {
+    if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    viewer.classList.remove("fs");
+  } else if (viewer.requestFullscreen) {
+    viewer.requestFullscreen().catch(() => viewer.classList.add("fs"));
+  } else {
+    viewer.classList.add("fs");
+  }
+}
+document.addEventListener("fullscreenchange", () => {
+  if (!document.fullscreenElement) viewer.classList.remove("fs");
+});
+document.getElementById("fsBtn").onclick = toggleFullscreen;
+document.getElementById("fsExitBtn").onclick = toggleFullscreen;
+
+document.addEventListener("keydown", e => {
+  if (!viewer.classList.contains("open")) return;
+  if (e.key === "Escape") {
+    if (!document.fullscreenElement && !viewer.classList.contains("fs")) closeViewer();
+  }
+  else if (e.key === "ArrowLeft") step(-1);
+  else if (e.key === "ArrowRight") step(1);
+  else if (e.key.toLowerCase() === "f") toggleFullscreen();
+});
+
+// ---------- Zoom & main ----------
+// Molette : zoom progressif centré sur le curseur. Double-clic : zoomer/dézoomer.
+// Main : glisser n'importe où sur l'image
+// zoomée — le déplacement suit strictement la souris, bouton enfoncé, et
+// s'arrête immédiatement au relâchement. L'image est bornée : elle ne peut
+// jamais être poussée hors du cadre.
+
+function baseFitSize() {
+  const sw = stage.clientWidth - 40, sh = stage.clientHeight - 40; // padding 20px
+  const nw = viewerImg.naturalWidth || 1, nh = viewerImg.naturalHeight || 1;
+  const s = Math.min(sw / nw, sh / nh, 1);
+  return { w: nw * s, h: nh * s };
+}
+
+function applyTransform() {
+  const badge = document.getElementById("zoomBadge");
+  // Pourcentage relatif à la RÉSOLUTION de l'image (100 % = taille réelle),
+  // pas relative à l'image ajustée dans la fenêtre.
+  const nw = viewerImg.naturalWidth || 1;
+  const pct = Math.round(baseFitSize().w * z / nw * 100);
+  badge.textContent = pct + " %";
+  badge.classList.toggle("show", z > 1);
+  if (z <= 1) {
+    z = 1; tx = 0; ty = 0;
+    viewerImg.style.transform = "";
+    viewerImg.classList.remove("z");
+    stage.classList.remove("pan");
+    return;
+  }
+  const b = baseFitSize();
+  const sw = stage.clientWidth - 40, sh = stage.clientHeight - 40;
+  const maxTx = Math.max(0, (b.w * z - sw) / 2);
+  const maxTy = Math.max(0, (b.h * z - sh) / 2);
+  tx = Math.min(maxTx, Math.max(-maxTx, tx));
+  ty = Math.min(maxTy, Math.max(-maxTy, ty));
+  viewerImg.style.transform = `translate(${tx}px, ${ty}px) scale(${z})`;
+  viewerImg.classList.add("z");
+  stage.classList.add("pan");
+}
+
+// Zoom centré sur le curseur : le point de l'image sous la souris y reste.
+function zoomAt(factor, clientX, clientY) {
+  const rect = viewerImg.getBoundingClientRect();
+  const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+  const vx = (clientX - cx) / z;
+  const vy = (clientY - cy) / z;
+  const nx = cx - tx, ny = cy - ty; // centre non transformé
+  z = Math.max(1, Math.min(8, z * factor));
+  if (z <= 1) { tx = 0; ty = 0; }
+  else {
+    tx = clientX - nx - z * vx;
+    ty = clientY - ny - z * vy;
+  }
+  applyTransform();
+}
+
+stage.addEventListener("wheel", e => {
+  e.preventDefault();
+  zoomAt(e.deltaY < 0 ? 1.25 : 1 / 1.25, e.clientX, e.clientY);
+}, { passive: false });
+
+// Double-clic : bascule entre "ajusté" et "taille réelle" (100 %).
+function zoomTo100() {
+  const b = baseFitSize();
+  const nw = viewerImg.naturalWidth || 1;
+  z = Math.min(8, Math.max(1, nw / b.w));
+  tx = 0; ty = 0;
+  applyTransform();
+}
+viewerImg.addEventListener("dblclick", e => {
+  if (z > 1) { z = 1; applyTransform(); }
+  else zoomTo100();
+});
+
+// Main : déplacement uniquement bouton enfoncé, strict et immédiat.
+// Pas de setPointerCapture : il avalait le double-clic. Les écouteurs sont
+// posés sur la fenêtre, donc le glisser suit la souris partout et s'arrête
+// net dès le relâchement, où que soit le curseur.
+stage.addEventListener("pointerdown", e => {
+  if (z <= 1) return;
+  panState = { x: e.clientX, y: e.clientY };
+  stage.classList.add("dragging");
+});
+window.addEventListener("pointermove", e => {
+  if (!panState || e.buttons === 0) return; // bouton relâché : rien ne bouge
+  tx += e.clientX - panState.x;
+  ty += e.clientY - panState.y;
+  panState.x = e.clientX; panState.y = e.clientY;
+  applyTransform();
+});
+function endPan() {
+  panState = null;
+  stage.classList.remove("dragging");
+}
+window.addEventListener("pointerup", endPan);
+window.addEventListener("pointercancel", endPan);
+
+// ---------- Barre latérale repliable ----------
+function bindSidebarToggle(titleId, listId, storageKey) {
+  const title = document.getElementById(titleId);
+  const list = document.getElementById(listId);
+  let collapsed = localStorage.getItem(storageKey) === "1";
+  const apply = () => {
+    title.classList.toggle("collapsed", collapsed);
+    list.style.display = collapsed ? "none" : "";
+  };
+  title.onclick = () => {
+    collapsed = !collapsed;
+    localStorage.setItem(storageKey, collapsed ? "1" : "0");
+    apply();
+  };
+  apply();
+}
+
+// ---------- Démarrage ----------
+(async () => {
+  applyLang();
+  bindSidebarToggle("rootsTitle", "rootsList", "side-roots");
+  bindSidebarToggle("foldersTitle", "folderList", "side-folders");
+  syncDetailsBtn();
+  const cat = await getCatalog();
+  roots = (cat && Array.isArray(cat.roots)) ? cat.roots : [];
+  setStatus(t("starting"));
+  await reloadAll();
+})();
+</script>
+</body>
+</html>
