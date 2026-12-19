@@ -1,6 +1,6 @@
 # NViewer
 
-*Lire en [Français](README.fr.md)*
+*Lire en [Français](Readme.fr.md)*
 
 Local photo viewer with catalog and Timeline. Designed to be simple, lightweight, and fast.  
 No AI, no image editing, and no file deletion.  
