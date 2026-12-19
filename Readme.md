@@ -7,7 +7,7 @@ No AI, no image editing, and no file deletion.
 Windows application built with Tauri 2 and Rust, available as a portable executable or installer.  
 Supported formats: JPEG, PNG, GIF, WebP, BMP (no RAW or HEIC).
 
-<img width="1905" height="832" alt="cap1" src="https://github.com/user-attachments/assets/889528fe-1bf0-4717-9f1f-ff73f8c6c087" />
+<img width="1905" height="708" alt="cap4" src="https://github.com/user-attachments/assets/5e2aa1e9-2f15-4b71-aa9f-ac4f31ccdcae" />
 
 ## Features
 
