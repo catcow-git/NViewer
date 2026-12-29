@@ -91,7 +91,7 @@
   .tl-wrap { display: flex; align-items: flex-start; }
   .tl-main { flex: 1; min-width: 0; }
   .tl-rail {
-    position: sticky; top: 0; width: 120px; flex-shrink: 0;
+    position: sticky; top: 0; width: 170px; flex-shrink: 0;
     padding: 14px 10px; max-height: calc(100vh - 60px); overflow-y: auto;
   }
   .tl-rail-month {
@@ -111,9 +111,21 @@
     background: #12151d; border-bottom: 1px solid #2a2f3a;
   }
   #viewer .bar .name { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .vbody { flex: 1; display: flex; min-height: 0; }
   #viewer .stage {
     flex: 1; display: flex; min-height: 0; overflow: hidden; padding: 20px;
   }
+  /* Bandeau des details a droite de la photo */
+  .panel {
+    width: 280px; flex-shrink: 0; display: none;
+    background: #12151d; border-left: 1px solid #2a2f3a;
+    overflow-y: auto; padding: 14px 16px; font-size: 12px;
+  }
+  #viewer.details-on .panel { display: block; }
+  .panel h3 { font-size: 12px; font-weight: 600; color: #93c5fd; margin-bottom: 10px; }
+  .panel .row { margin-bottom: 8px; }
+  .panel .row b { display: block; color: #8b93a5; font-weight: 500; font-size: 11px; }
+  .panel .row span { color: #dfe3ec; word-break: break-word; }
   #viewer img {
     max-width: 100%; max-height: 100%; object-fit: contain;
     margin: auto; user-select: none; touch-action: none;
@@ -124,6 +136,7 @@
   #viewer .stage.dragging { cursor: grabbing; }
   #viewer:fullscreen { background: #000; }
   #viewer:fullscreen .bar, #viewer.fs .bar { display: none; }
+  #viewer:fullscreen .panel, #viewer.fs .panel { display: none; }
   .fs-exit {
     position: absolute; top: 12px; right: 14px; z-index: 12; display: none;
     width: 44px; height: 44px; padding: 0; border-radius: 50%;
@@ -192,10 +205,14 @@
     <span class="name" id="viewerName"></span>
     <span id="viewerIndex" style="color:#7c8496;font-size:12px"></span>
     <button id="openBtn" title="Ouvrir l'emplacement du fichier">📂 Emplacement</button>
+	<button id="infoBtn" title="Détails">ℹ</button>
     <button id="fsBtn" title="Plein écran (F)">⛶</button>
     <button id="closeBtn">Fermer ✕</button>
   </div>
-  <div class="stage"><img id="viewerImg" alt="" /></div>
+  <div class="vbody">
+    <div class="stage"><img id="viewerImg" alt="" /></div>
+    <aside class="panel" id="infoPanel"></aside>
+  </div>
   <button class="navbtn" id="prevBtn">‹</button>
   <button class="navbtn" id="nextBtn">›</button>
   <button class="fs-exit" id="fsExitBtn" title="Quitter le plein écran (Échap)">✕</button>
@@ -245,6 +262,7 @@ function applyLang() {
   document.getElementById("closeBtn").textContent = t("close");
   document.getElementById("fsBtn").title = t("fsTitle");
   document.getElementById("fsExitBtn").title = t("fsExitTitle");
+  document.getElementById("infoBtn").title = t("infoBtnTitle");
   document.getElementById("appTitle").textContent = "📷 " + t("appTitle");
   // Menu des langues rempli automatiquement d'après les fichiers chargés.
   const sel = document.getElementById("langSel");
@@ -291,6 +309,19 @@ async function saveCatalog() {
   await invoke("save_catalog", { json: JSON.stringify({ roots }) });
 }
 
+// ---------- Cache des résultats de scan ----------
+// Au démarrage : affichage instantané du dernier scan connu, sans ré-analyse.
+// Un scan ne se lance que sur « Actualiser » ou à l'ajout d'un dossier.
+let cacheRoots = {}; // racine -> entrées du dernier scan
+async function getCache() {
+  try { return JSON.parse(await invoke("get_entries_cache")); }
+  catch { return { roots: {} }; }
+}
+async function saveCache() {
+  try { await invoke("save_entries_cache", { json: JSON.stringify({ roots: cacheRoots }) }); }
+  catch (e) { console.error(e); }
+}
+
 async function addFolder() {
   const root = await invoke("pick_folder");
   if (!root) return;
@@ -313,9 +344,14 @@ async function reloadAll(finalMsg) {
     setStatus(t("analyzing")(shortRoot(r)));
     try {
       const entries = await invoke("scan_root", { root: r });
+	  cacheRoots[r] = entries;
       photos = photos.concat(entries);
     } catch (e) { console.error(e); }
   }
+  for (const r of Object.keys(cacheRoots)) {
+    if (!roots.includes(r)) delete cacheRoots[r];
+  }
+  await saveCache();
   renderFolders();
   renderGrid();
   await loadThumbs();
@@ -331,9 +367,11 @@ async function refresh() {
         setStatus(t("refreshing")(shortRoot(r)));
         try {
           const entries = await invoke("scan_root", { root: r });
+		  cacheRoots[r] = entries;
           photos = photos.filter(p => p.root !== r).concat(entries);
         } catch (e) { console.error(e); }
       }
+	  await saveCache();
       renderFolders();
       renderGrid();
       await loadThumbs();
@@ -760,6 +798,7 @@ async function showPhoto() {
   const mime = ext === "jpg" ? "jpeg" : (ext || "jpeg");
   currentObjectUrl = URL.createObjectURL(new Blob([buf], { type: "image/" + mime }));
   viewerImg.src = currentObjectUrl;
+  updateInfoPanel(p, pos);
   viewerImg.classList.remove("z");
   viewerImg.style.transform = "";
   z = 1; tx = 0; ty = 0;
@@ -770,6 +809,57 @@ function closeViewer() {
   viewer.classList.remove("open");
   if (currentObjectUrl) { URL.revokeObjectURL(currentObjectUrl); currentObjectUrl = null; }
 }
+
+// ---------- Bandeau des détails ----------
+// Nom, date de prise de vue, dossier, dimensions + EXIF complète
+// (appareil, objectif, ISO, focale, exposition, distance) lue à la demande.
+// Masqué automatiquement en plein écran.
+let infoReq = 0;
+function exifToDate(s) {
+  if (!s) return null;
+  const m = s.match(/^(\d{4})[:-](\d{2})[:-](\d{2})[ T](\d{2}):(\d{2}):(\d{2})/);
+  if (!m) return null;
+  const d = new Date(+m[1], +m[2] - 1, +m[3], +m[4], +m[5], +m[6]);
+  return isNaN(d) ? null : d;
+}
+async function updateInfoPanel(p, pos) {
+  const req = ++infoReq;
+  const panel = document.getElementById("infoPanel");
+  const row = (label, val) =>
+    `<div class="row"><b>${label}</b><span>${val ?? "—"}</span></div>`;
+  const fill = (info) => {
+    if (req !== infoReq) return; // la photo affichée a changé entre-temps
+    const d = exifToDate(info && info.datetime) || new Date(p.date);
+    const dims = viewerImg.naturalWidth
+      ? `${viewerImg.naturalWidth} × ${viewerImg.naturalHeight} px` : null;
+    panel.innerHTML =
+      row(t("iName"), p.name) +
+      row(t("iDate"), isNaN(d) ? "—" :
+        d.toLocaleDateString(loc()) + " " +
+        d.toLocaleTimeString(loc(), { hour: "2-digit", minute: "2-digit" })) +
+      row(t("iFolder"), p.folder) +
+      `<div class="row"><b>${t("iDims")}</b><span id="infoDims">${dims ?? "—"}</span></div>` +
+      row(t("iCamera"), info && info.model) +
+      row(t("iLens"), info && info.lens) +
+      row(t("iIso"), info && info.iso ? "ISO " + info.iso : null) +
+      row(t("iFocal"), info && info.focal_mm ? Math.round(info.focal_mm) + " mm" : null) +
+      row(t("iExposure"), info && info.exposure ? info.exposure + " s" : null);
+  };
+  fill(null);
+  let info = null;
+  try { info = await invoke("read_photo_info", { path: p.path }); }
+  catch (e) { console.error(e); }
+  if (req === infoReq) fill(info);
+}
+// Les dimensions arrivent quand l'image finit de se charger
+viewerImg.addEventListener("load", () => {
+  const d = document.getElementById("infoDims");
+  if (d && viewerImg.naturalWidth) {
+    d.textContent = `${viewerImg.naturalWidth} × ${viewerImg.naturalHeight} px`;
+  }
+});
+document.getElementById("infoBtn").onclick = () =>
+  viewer.classList.toggle("details-on");
 function step(d) { viewerPos = (viewerPos + d + filtered.length) % filtered.length; showPhoto(); }
 
 document.getElementById("closeBtn").onclick = closeViewer;
@@ -930,10 +1020,24 @@ function bindSidebarToggle(titleId, listId, storageKey) {
   bindSidebarToggle("rootsTitle", "rootsList", "side-roots");
   bindSidebarToggle("foldersTitle", "folderList", "side-folders");
   syncDetailsBtn();
+  viewer.classList.add("details-on");
   const cat = await getCatalog();
   roots = (cat && Array.isArray(cat.roots)) ? cat.roots : [];
   setStatus(t("starting"));
-  await reloadAll();
+   // Démarrage instantané : résultats du dernier scan, aucune ré-analyse.
+  const cache = await getCache();
+  cacheRoots = (cache && cache.roots) || {};
+  for (const r of Object.keys(cacheRoots)) {
+    if (!roots.includes(r)) delete cacheRoots[r];
+  }
+  photos = roots.flatMap(r => cacheRoots[r] || []);
+  renderFolders();
+  renderGrid();
+  await loadThumbs();
+  setStatus(t("catalogStatus")(roots.length, photos.length));
+  // Cache vide alors que des dossiers sont suivis (premier lancement,
+  // ou migration depuis l'ancien identifiant) : premier scan nécessaire.
+  if (roots.length && !photos.length) await reloadAll();
 })();
 </script>
 </body>
