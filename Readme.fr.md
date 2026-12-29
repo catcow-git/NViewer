@@ -12,10 +12,11 @@ Formats pris en charge : JPEG, PNG, GIF, WebP, BMP (pas de RAW ni HEIC).
 - Arborescence complète dans le menu latéral : tous les niveaux de sous-dossiers avec compteur de fichiers.  
 - Vue Timeline : toutes les photos sont groupées par année, mois et jour, avec un sommaire des mois en colonne.  
 - Visionneuse : zoom molette centré sur le curseur (1× à 800 %), double-clic ajusté ↔ taille réelle (100 %), main pour déplacer l'image zoomée, indicateur de pourcentage, flèches clavier, plein écran (touche `F`).  
-- Dates de prise de vue (EXIF)  
-- Affichage avec ou sans détails (Nom du fichier, dossier, date de prise de vue)  
+- Bandeau de détails (appareil, objectif, ISO, distance focale, exposition).
+- Dates de prise de vue (EXIF).
+- Affichage avec ou sans détails (Nom du fichier, dossier, date de prise de vue).
 - Recherche par nom de fichier.  
-- Multi-langue (Français/Anglais)
+- Multi-langue (Français/Anglais).
    
 ## Utilisation  
    
@@ -59,6 +60,7 @@ Toute la logique système, exposée à l'interface via des commandes Tauri :
 | `load_image` | Lecture d'une photo à la demande, flux binaire direct |  
 | `show_in_folder` | Révèle le fichier dans l'explorateur système |  
 | `get_catalog` / `save_catalog` | Lecture/écriture du catalogue (simple JSON listant les dossiers suivis) |  
+| `get_entries_cache / save_entries_cache` | Cache des résultats de scan par dossier : démarrage instantané, sans ré-analyse |  
 
 **Détails techniques notables :**
 - Parseur EXIF intégré (~120 lignes, zéro dépendance) : lit `DateTimeOriginal` depuis l'en-tête JPEG/TIFF — seuls les 256 premiers Ko sont lus.  
@@ -78,6 +80,7 @@ Un fichier unique auto-contenu (HTML + CSS + JavaScript, sans framework ni build
 | :--- | :--- | :--- |
 | Catalogue | `%APPDATA%\catcow.nviewer\catalog.json` | Liste des dossiers suivis (quelques octets) |  
 | Miniatures | `%APPDATA%\catcow.nviewer\thumbs\` | Cache JPEG régénérable, peut être supprimé sans risque |  
+| Cache du scan | `%APPDATA%\fr.catcow.nviewer\cache.json` | Résultats du dernier scan (démarrage instantané) |  
 
 ** Les photos restent à leur emplacement d'origine, elles ne sont ni copiées ni modifiées ** 
    

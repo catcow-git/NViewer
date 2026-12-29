@@ -16,6 +16,7 @@ Supported formats: JPEG, PNG, GIF, WebP, BMP (no RAW or HEIC).
 - **Full Directory Tree:** Complete subfolder hierarchy in the sidebar with file counters.
 - **Timeline View:** All photos grouped by year, month, and day, featuring a quick-jump month summary column.
 - **Viewer:** Scroll-wheel zoom centered on cursor (1× to 800%), double-click to toggle fit-to-screen ↔ actual size (100%), pan zoomed images with drag, percentage indicator, keyboard arrow navigation, fullscreen (`F` key).
+- **Details bar** (camera, lens, ISO, focal length, exposure).
 - **EXIF Dates:** Reads capture dates directly from photo metadata.
 - **Toggleable Details:** Show or hide file details (filename, folder, capture date).
 - **Search:** Instant filtering by filename.
@@ -63,6 +64,7 @@ All system logic is exposed to the frontend via Tauri commands:
 | `load_image` | On-demand photo reading via direct binary stream |
 | `show_in_folder` | Reveals the file in the system file explorer |
 | `get_catalog` / `save_catalog` | Reads/writes the catalog (simple JSON listing tracked folders) |
+| `get_entries_cache / save_entries_cache` | Hide scan results by folder: instant start, no re-scanning |  
 
 **Notable Technical Features:**
 - **Built-in EXIF Parser:** ~120 lines of Rust with zero external dependencies; reads `DateTimeOriginal` from JPEG/TIFF headers (only reads the first 256 KB).
@@ -82,6 +84,7 @@ A single self-contained file (HTML + CSS + JavaScript, zero frameworks, no build
 | :--- | :--- | :--- |
 | Catalog | `%APPDATA%\catcow.nviewer\catalog.json` | List of tracked folders (a few bytes) |
 | Thumbnails | `%APPDATA%\catcow.nviewer\thumbs\` | Regenerable JPEG cache, safe to delete anytime |
+| Cache du scan | `%APPDATA%\fr.catcow.nviewer\cache.json` | Results of the latest scan (instant start-up) |  
 
 > **Your photos stay in their original location; they are never copied or modified.**
 
