@@ -161,6 +161,128 @@ struct PhotoEntry {
     size: u64,
     date: i64, // millisecondes (date de modification du fichier)
 }
+// Details EXIF complets, lus a la demande (quand une photo est ouverte).
+#[derive(Serialize, Default)]
+struct PhotoInfo {
+    make: Option<String>,       // fabricant de l'appareil
+    model: Option<String>,      // modele de l'appareil
+    lens: Option<String>,       // modele de l'objectif
+    iso: Option<u32>,           // sensibilite ISO
+    focal_mm: Option<f64>,      // focale en mm
+    fnumber: Option<f64>,       // ouverture (f/x)
+    exposure: Option<String>,   // temps d'exposition, ex. "1/250" ou "0.5"
+    subject_m: Option<f64>,     // distance de mise au point en metres
+    datetime: Option<String>,   // date EXIF brute (formatee cote interface)
+}
+
+// Taille en octets d'un type de valeur TIFF.
+fn type_size(ty: u16) -> usize {
+    match ty {
+        1 | 2 | 6 | 7 => 1,
+        3 | 8 => 2,
+        4 | 9 | 11 => 4,
+        5 | 10 | 12 => 8,
+        _ => 0,
+    }
+}
+
+// "1/250" si le rapport est entier ou son inverse, sinon valeur decimale.
+fn exposure_str(n: u32, d: u32) -> Option<String> {
+    if n == 0 || d == 0 { return None; }
+    if n == 1 { return Some(format!("1/{d}")); }
+    if d % n == 0 { return Some(format!("1/{}", d / n)); }
+    Some(format!("{:.1}", n as f64 / d as f64))
+}
+
+// Parcours TIFF complet : IFD0 (appareil) -> IFD Exif (prise de vue).
+fn exif_details(t: &[u8]) -> PhotoInfo {
+    let mut info = PhotoInfo::default();
+    if t.len() < 8 { return info; }
+    let le = matches!(&t[0..2], b"II");
+    let rd16 = |o: usize| -> Option<u16> {
+        let b = t.get(o..o.checked_add(2)?)?;
+        Some(if le { u16::from_le_bytes([b[0], b[1]]) } else { u16::from_be_bytes([b[0], b[1]]) })
+    };
+    let rd32 = |o: usize| -> Option<u32> {
+        let b = t.get(o..o.checked_add(4)?)?;
+        Some(if le {
+            u32::from_le_bytes([b[0], b[1], b[2], b[3]])
+        } else {
+            u32::from_be_bytes([b[0], b[1], b[2], b[3]])
+        })
+    };
+    // Liste des balises d'un IFD : (tag, type, nombre, offset de la valeur)
+    let entries = |off: usize| -> Vec<(u16, u16, u32, usize)> {
+        let mut v = Vec::new();
+        let n = match rd16(off) { Some(x) => x as usize, None => return v };
+        for k in 0..n {
+            let e = off + 2 + 12 * k;
+            let (tag, ty, count) = match (rd16(e), rd16(e + 2), rd32(e + 4)) {
+                (Some(a), Some(b), Some(c)) => (a, b, c),
+                _ => continue,
+            };
+            let sz = type_size(ty).saturating_mul(count as usize);
+            let vo = if sz <= 4 { e + 8 } else { match rd32(e + 8) { Some(x) => x as usize, None => continue } };
+            if vo <= t.len() { v.push((tag, ty, count, vo)); }
+        }
+        v
+    };
+    let ascii = |v: (u16, u16, u32, usize)| -> Option<String> {
+        let (tag, ty, count, vo) = v;
+        if ty != 2 || count == 0 { return None; }
+        let b = t.get(vo..vo.checked_add(count as usize)?)?;
+        let end = b.iter().position(|&c| c == 0).unwrap_or(b.len());
+        let s = std::str::from_utf8(&b[..end]).ok()?.trim().to_string();
+        if s.is_empty() { None } else { let _ = tag; Some(s) }
+    };
+    let rational = |v: (u16, u16, u32, usize)| -> Option<(u32, u32)> {
+        let (tag, ty, _, vo) = v;
+        if ty != 5 { let _ = tag; return None; }
+        let a = rd32(vo)?;
+        let b = rd32(vo.checked_add(4)?)?;
+        Some((a, b))
+    };
+    // IFD 0 : fabricant, modele, pointeur vers l'IFD Exif
+    let ifd0 = match rd32(4) { Some(x) => x as usize, None => return info };
+    let mut exif_ifd = None;
+    for e in entries(ifd0) {
+        match e.0 {
+            0x010F => info.make = ascii(e),
+            0x0110 => info.model = ascii(e),
+            0x8769 => exif_ifd = rd32(e.3).map(|x| x as usize),
+            _ => {}
+        }
+    }
+    // IFD Exif : objectif, ISO, focale, ouverture, exposition, distance
+    if let Some(off) = exif_ifd {
+        for e in entries(off) {
+            match e.0 {
+                0xA434 => info.lens = ascii(e),
+                0x8827 if e.1 == 3 => info.iso = rd16(e.3).map(|x| x as u32), // SHORT
+                0x920A => info.focal_mm = rational(e).and_then(|(n, d)| (d != 0).then(|| n as f64 / d as f64)),
+                0x829D => info.fnumber = rational(e).and_then(|(n, d)| (d != 0).then(|| n as f64 / d as f64)),
+                0x829A => info.exposure = rational(e).and_then(|(n, d)| exposure_str(n, d)),
+                0x9206 => info.subject_m = rational(e).and_then(|(n, d)| (d != 0).then(|| n as f64 / d as f64)),
+                _ => {}
+            }
+        }
+    }
+    info
+}
+
+// Details EXIF d'une photo, a la demande (bandeau de details).
+#[tauri::command]
+fn read_photo_info(path: String) -> Option<PhotoInfo> {
+    use std::io::Read;
+    let mut f = fs::File::open(&path).ok()?;
+    let mut head = vec![0u8; 256 * 1024];
+    let n = f.read(&mut head).ok()?;
+    head.truncate(n);
+    let tiff = find_exif_tiff(&head)?;
+    let mut info = exif_details(&tiff);
+    info.datetime = exif_datetime_from_tiff(&tiff);
+    Some(info)
+}
 
 #[derive(Deserialize)]
 struct ThumbReq {
@@ -331,6 +453,20 @@ fn save_catalog(app: AppHandle, json: String) -> Result<(), String> {
     fs::write(dir.join("catalog.json"), json).map_err(|e| e.to_string())
 }
 
+// Cache des resultats de scan, par dossier racine; Le bouton Actualiser relance un scan cible.
+#[tauri::command]
+fn get_entries_cache(app: AppHandle) -> String {
+    fs::read_to_string(data_dir(&app).join("cache.json"))
+        .unwrap_or_else(|_| "{\"roots\":{}}".into())
+}
+
+#[tauri::command]
+fn save_entries_cache(app: AppHandle, json: String) -> Result<(), String> {
+    let dir = data_dir(&app);
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    fs::write(dir.join("cache.json"), json).map_err(|e| e.to_string())
+}
+
 fn main() {
     tauri::Builder::default()
         .invoke_handler(tauri::generate_handler![
@@ -340,7 +476,10 @@ fn main() {
             load_image,
             show_in_folder,
             get_catalog,
-            save_catalog
+            save_catalog,
+			read_photo_info,
+            get_entries_cache,
+            save_entries_cache
         ])
         .run(tauri::generate_context!())
         .expect("erreur au lancement de l'application");
