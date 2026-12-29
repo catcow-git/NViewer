@@ -1,13 +1,11 @@
 # NViewer
 
-*Lire en [Français](Readme.fr.md)*
+*Lire en [Français](README.fr.md)*
 
 Local photo viewer with catalog and Timeline. Designed to be simple, lightweight, and fast.  
 No AI, no image editing, and no file deletion.  
 Windows application built with Tauri 2 and Rust, available as a portable executable or installer.  
 Supported formats: JPEG, PNG, GIF, WebP, BMP (no RAW or HEIC).
-
-<img width="1905" height="708" alt="cap4" src="https://github.com/user-attachments/assets/5e2aa1e9-2f15-4b71-aa9f-ac4f31ccdcae" />
 
 ## Features
 
